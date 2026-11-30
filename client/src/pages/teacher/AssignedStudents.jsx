@@ -1,15 +1,21 @@
-import { useState, useMemo } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import {
   FaUserGraduate, FaCheckCircle, FaSpinner, FaFolderOpen,
-  FaRegCommentDots, FaRegCheckCircle, FaTimes,FaUserCog,
+  FaRegCommentDots, FaRegCheckCircle, FaTimes,
 } from 'react-icons/fa'
+import api from '../../api/axios'
 import StatCard from '../../components/stat-card/StatCard'
 import Toast from '../../components/toast/ToastMsg'
 import ConfirmDialog from '../../components/confirm-dialogue/ConfirmDialogue'
 
 const TOAST_DURATION = 3000
-const FEEDBACK_TYPES = ['General', 'Improvement', 'Issue', 'Appreciation']
-const EMPTY_FORM = { title: '', type: 'General', message: '' }
+const FEEDBACK_TYPES = [
+  { label: 'Appreciation (Positive)', value: 'positive' },
+  { label: 'General Approval (Positive)', value: 'positive_general' },
+  { label: 'Improvement Required (Needs Revision)', value: 'revision' },
+  { label: 'Issue / Bug Found (Needs Revision)', value: 'revision_issue' },
+]
+const EMPTY_FORM = { title: '', type: 'positive', message: '' }
 
 const BADGE_STYLES = {
   approved: 'bg-blue-50 text-blue-600 border border-blue-200',
@@ -17,30 +23,14 @@ const BADGE_STYLES = {
 }
 
 const formatDate = (iso) =>
-  new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  iso ? new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : 'No deadline'
 
-const getInitials = (name) =>
+const getInitials = (name = '') =>
   name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
 
-// TEMP dummy data - replace with API calls (getAssignedStudents, sendFeedback, markComplete)
-// A student appears here once this teacher accepts their request (supervisor = this teacher).
-// projectStatus: 'approved' (project running = In Progress) | 'completed'
-// Set to [] to see the empty state.
-const DUMMY_STUDENTS = [
-  {
-    _id: 'stu-1',
-    name: 'Ahmed Saeed',
-    email: 'ahmed.saeed.student.edu@gmail.com',
-    projectTitle: 'Smart Deadline & Project Tracking System',
-    projectStatus: 'approved',
-    deadline: '2027-12-10T00:00:00Z',
-    lastUpdate: '2026-01-09T16:00:40Z',
-  },
-]
-
 export default function TeacherStudents() {
-  const [students, setStudents] = useState(DUMMY_STUDENTS)
-  const [loading] = useState(false)
+  const [students, setStudents] = useState([])
+  const [loading, setLoading] = useState(true)
   const [feedbackFor, setFeedbackFor] = useState(null)
   const [form, setForm] = useState(EMPTY_FORM)
   const [completing, setCompleting] = useState(null)
@@ -52,11 +42,39 @@ export default function TeacherStudents() {
     setTimeout(() => setToast(null), TOAST_DURATION)
   }
 
+  useEffect(() => {
+    let ignore = false
+
+    const fetchStudents = async () => {
+      try {
+        const { data } = await api.get('/requests/assigned-students')
+        if (!ignore) {
+          setStudents(Array.isArray(data) ? data : [])
+        }
+      } catch (err) {
+        if (!ignore) {
+          setToast({
+            msg: err.response?.data?.message || 'Failed to load assigned students',
+            success: false,
+          })
+          setTimeout(() => setToast(null), TOAST_DURATION)
+        }
+      } finally {
+        if (!ignore) setLoading(false)
+      }
+    }
+
+    fetchStudents()
+    return () => {
+      ignore = true
+    }
+  }, [])
+
   const stats = useMemo(
     () => ({
       total: students.length,
       completed: students.filter((s) => s.projectStatus === 'completed').length,
-      inProgress: students.filter((s) => s.projectStatus === 'approved').length,
+      inProgress: students.filter((s) => s.projectStatus !== 'completed').length,
       projects: students.filter((s) => s.projectTitle).length,
     }),
     [students]
@@ -69,41 +87,60 @@ export default function TeacherStudents() {
       )
     )
 
-  // ── Feedback ──
   const openFeedback = (s) => {
     setForm(EMPTY_FORM)
     setFeedbackFor(s)
   }
 
   const closeFeedback = () => {
+    if (actionLoading) return
     setFeedbackFor(null)
     setForm(EMPTY_FORM)
   }
 
-  // swap body for POST /api/feedback later
   const submitFeedback = async () => {
     if (!form.title.trim() || !form.message.trim()) {
       return showToast('Please enter a title and a message', false)
     }
+
+    const mappedType = form.type.startsWith('positive') ? 'positive' : 'revision'
+
     setActionLoading(true)
-    touch(feedbackFor._id, {})
-    setActionLoading(false)
-    showToast('Feedback sent successfully', true)
-    closeFeedback()
+    try {
+      await api.post('/files/feedback', {
+        projectId: feedbackFor.projectId,
+        type: mappedType,
+        title: form.title.trim(),
+        message: form.message.trim(),
+      })
+      touch(feedbackFor._id, {})
+      showToast('Feedback sent successfully', true)
+      setFeedbackFor(null)
+      setForm(EMPTY_FORM)
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to send feedback', false)
+    } finally {
+      setActionLoading(false)
+    }
   }
 
-  // ── Mark complete (swap body for PATCH /api/projects/:id/complete later) ──
   const confirmComplete = async () => {
+    if (!completing) return
     setActionLoading(true)
-    touch(completing._id, { projectStatus: 'completed' })
-    setActionLoading(false)
-    showToast('Project marked as completed', true)
-    setCompleting(null)
+    try {
+      await api.put(`/files/complete/${completing.projectId}`)
+      touch(completing._id, { projectStatus: 'completed' })
+      showToast('Project marked as completed', true)
+      setCompleting(null)
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to mark project complete', false)
+    } finally {
+      setActionLoading(false)
+    }
   }
 
   return (
     <>
-      {/* Header + stats */}
       <div className="bg-white rounded-xl border border-gray-100 p-5">
         <h1 className="text-lg font-semibold text-gray-800">Assigned Students</h1>
         <p className="text-sm text-gray-500">Manage your assigned students and their projects</p>
@@ -120,7 +157,6 @@ export default function TeacherStudents() {
         </div>
       </div>
 
-      {/* Student cards */}
       {loading ? (
         <p className="text-sm text-gray-500">Loading students...</p>
       ) : students.length === 0 ? (
@@ -142,8 +178,8 @@ export default function TeacherStudents() {
                     <p className="text-xs text-gray-500 truncate">{s.email}</p>
                   </div>
                 </div>
-                <span className={`text-xs font-medium px-2.5 py-0.5 rounded-full capitalize shrink-0 ${BADGE_STYLES[s.projectStatus]}`}>
-                  {s.projectStatus}
+                <span className={`text-xs font-medium px-2.5 py-0.5 rounded-full capitalize shrink-0 ${BADGE_STYLES[s.projectStatus] || BADGE_STYLES.approved}`}>
+                  {s.projectStatus === 'completed' ? 'Completed' : 'In Progress'}
                 </span>
               </div>
 
@@ -173,7 +209,6 @@ export default function TeacherStudents() {
         </div>
       )}
 
-      {/* Feedback modal */}
       {feedbackFor && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="bg-white rounded-2xl w-full max-w-md p-6 shadow-xl max-h-[95vh] overflow-y-auto">
@@ -199,18 +234,20 @@ export default function TeacherStudents() {
             <input
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
-              placeholder="Enter feedback title"
+              placeholder="e.g., SRS Report Review, Code Module 1 Feedback"
               className="w-full mt-1 text-sm outline-none border border-gray-200 rounded-lg px-3 py-2 focus:border-blue-500"
             />
 
-            <label className="block text-sm font-medium text-gray-700 mt-4">Feedback Type</label>
+            <label className="block text-sm font-medium text-gray-700 mt-4">Feedback Category</label>
             <select
               value={form.type}
               onChange={(e) => setForm({ ...form, type: e.target.value })}
               className="w-full mt-1 text-sm outline-none border border-gray-200 rounded-lg px-3 py-2 bg-white
                          focus:border-blue-500 cursor-pointer"
             >
-              {FEEDBACK_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+              {FEEDBACK_TYPES.map((t) => (
+                <option key={t.value} value={t.value}>{t.label}</option>
+              ))}
             </select>
 
             <label className="block text-sm font-medium text-gray-700 mt-4">Feedback Message</label>
@@ -218,7 +255,7 @@ export default function TeacherStudents() {
               value={form.message}
               onChange={(e) => setForm({ ...form, message: e.target.value })}
               rows={4}
-              placeholder="Enter your feedback message..."
+              placeholder="Enter detailed feedback on report, code, or required revisions..."
               className="w-full mt-1 text-sm outline-none border border-gray-200 rounded-lg p-3 focus:border-blue-500 resize-none"
             />
 
@@ -242,7 +279,6 @@ export default function TeacherStudents() {
         </div>
       )}
 
-      {/* Mark complete confirm */}
       {completing && (
         <ConfirmDialog
           title="Mark project as complete?"

@@ -1,4 +1,5 @@
-import { useState, useMemo } from 'react'
+import { useEffect, useState, useMemo } from 'react'
+import api from '../../api/axios'
 import Toast from '../../components/toast/ToastMsg'
 import ConfirmDialog from '../../components/confirm-dialogue/ConfirmDialogue'
 
@@ -12,48 +13,11 @@ const STATUS_STYLES = {
 }
 
 const formatDate = (iso) =>
-  new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  iso ? new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—'
 
-// TEMP dummy data - replace with API calls (getRequests, updateRequestStatus)
-// projectStatus = admin's decision on the student's proposal (pending | approved | rejected)
-// supervisorAssigned = true when another supervisor already has this student
-const DUMMY_REQUESTS = [
-  {
-    _id: 'req-1',
-    studentName: 'Ahmed Saeed',
-    email: 'ahmed.saeed.student.edu@gmail.com',
-    projectTitle: 'Smart Deadline & Project Tracking System',
-    projectStatus: 'pending',
-    supervisorAssigned: false,
-    status: 'pending',
-    createdAt: '2026-01-09T16:00:40Z',
-  },
-  {
-    _id: 'req-2',
-    studentName: 'Maryam Iqbal',
-    email: 'maryam.iqbal@student.edu',
-    projectTitle: 'Inventory Management System for SMEs',
-    projectStatus: 'approved',
-    supervisorAssigned: true,
-    status: 'pending',
-    createdAt: '2026-01-09T15:10:15Z',
-  },
-  {
-    _id: 'req-3',
-    studentName: 'Bilal Hussain',
-    email: 'bilal.hussain@student.edu',
-    projectTitle: 'Online Exam Proctoring Tool',
-    projectStatus: 'approved',
-    supervisorAssigned: false,
-    status: 'pending',
-    createdAt: '2026-01-08T11:20:00Z',
-  },
-]
-
-// Why Accept is blocked (null = teacher can accept)
 const getBlockReason = (r) => {
   if (r.supervisorAssigned) return 'Supervisor already assigned'
-  if (r.projectStatus !== 'approved') return 'Project proposal pending'
+  if (r.projectStatus !== 'approved') return `Project proposal ${r.projectStatus || 'pending'}`
   return null
 }
 
@@ -65,12 +29,13 @@ const cardTint = (r) => {
 }
 
 export default function PendingRequests() {
-  const [requests, setRequests] = useState(DUMMY_REQUESTS)
-  const [loading] = useState(false)
+  const [requests, setRequests] = useState([])
+  const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
   const [accepting, setAccepting] = useState(null)
   const [rejecting, setRejecting] = useState(null)
+  const [rejectFeedback, setRejectFeedback] = useState('')
   const [actionLoading, setActionLoading] = useState(false)
   const [toast, setToast] = useState(null)
 
@@ -79,36 +44,94 @@ export default function PendingRequests() {
     setTimeout(() => setToast(null), TOAST_DURATION)
   }
 
+  const loadRequests = async () => {
+    try {
+      const { data } = await api.get('/requests/teacher')
+      setRequests(Array.isArray(data) ? data : [])
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to load requests', false)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    let ignore = false
+
+    const fetchInitialRequests = async () => {
+      try {
+        const { data } = await api.get('/requests/teacher')
+        if (!ignore) {
+          setRequests(Array.isArray(data) ? data : [])
+        }
+      } catch (err) {
+        if (!ignore) {
+          setToast({
+            msg: err.response?.data?.message || 'Failed to load requests',
+            success: false,
+          })
+          setTimeout(() => setToast(null), TOAST_DURATION)
+        }
+      } finally {
+        if (!ignore) setLoading(false)
+      }
+    }
+
+    fetchInitialRequests()
+    return () => {
+      ignore = true
+    }
+  }, [])
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     return requests.filter(
       (r) =>
         (status === 'all' || r.status === status) &&
-        (!q || r.studentName.toLowerCase().includes(q) || r.projectTitle.toLowerCase().includes(q))
+        (!q || r.studentName?.toLowerCase().includes(q) || r.projectTitle?.toLowerCase().includes(q))
     )
   }, [requests, search, status])
 
-  // ── Actions (swap bodies for PATCH /api/requests/:id later) ──
-  const updateStatus = async (id, newStatus) => {
-    setActionLoading(true)
-    setRequests((prev) => prev.map((r) => (r._id === id ? { ...r, status: newStatus } : r)))
-    setActionLoading(false)
-  }
-
   const confirmAccept = async () => {
-    await updateStatus(accepting._id, 'accepted')
-    showToast('Request accepted successfully', true)
-    setAccepting(null)
+    if (!accepting) return
+    setActionLoading(true)
+    try {
+      await api.put('/requests/respond', {
+        requestId: accepting._id,
+        action: 'accepted',
+      })
+      showToast('Request accepted — student assigned to you', true)
+      setAccepting(null)
+      await loadRequests()
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to accept request', false)
+    } finally {
+      setActionLoading(false)
+    }
   }
 
   const confirmReject = async () => {
-    await updateStatus(rejecting._id, 'rejected')
-    showToast('Request rejected', true)
-    setRejecting(null)
+    if (!rejecting) return
+    setActionLoading(true)
+    try {
+      await api.put('/requests/respond', {
+        requestId: rejecting._id,
+        action: 'rejected',
+        feedback: rejectFeedback.trim(),
+      })
+      showToast('Request rejected and feedback sent to student', true)
+      setRejecting(null)
+      setRejectFeedback('')
+      await loadRequests()
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to reject request', false)
+    } finally {
+      setActionLoading(false)
+    }
   }
 
   return (
-    <>
+    <div className="flex flex-col gap-4">
       {/* Header + search + filter */}
       <div className="bg-white rounded-xl border border-gray-100 p-5">
         <h1 className="text-lg font-semibold text-gray-800">Pending Supervision Requests</h1>
@@ -162,9 +185,15 @@ export default function PendingRequests() {
                   <span className={`text-xs font-medium px-2 py-0.5 rounded-full capitalize ${STATUS_STYLES[r.status]}`}>
                     {r.status}
                   </span>
+                  <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 capitalize">
+                    Project: {r.projectStatus}
+                  </span>
                 </div>
                 <p className="text-xs text-gray-500 mt-1">{r.email}</p>
                 <p className="text-sm font-medium text-gray-800 mt-2">{r.projectTitle}</p>
+                {r.message && (
+                  <p className="text-xs text-gray-600 mt-1 italic">"{r.message}"</p>
+                )}
                 <p className="text-xs text-gray-400 mt-1">Submitted: {formatDate(r.createdAt)}</p>
                 {isPending && blockReason && (
                   <p className="text-xs font-semibold text-gray-700 mt-2">{blockReason}</p>
@@ -185,7 +214,10 @@ export default function PendingRequests() {
                     Accept
                   </button>
                   <button
-                    onClick={() => setRejecting(r)}
+                    onClick={() => {
+                      setRejectFeedback('')
+                      setRejecting(r)
+                    }}
                     className="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-lg text-sm font-medium transition cursor-pointer"
                   >
                     Reject
@@ -211,20 +243,55 @@ export default function PendingRequests() {
         />
       )}
 
-      {/* Reject confirm */}
+      {/* Reject modal with optional feedback */}
       {rejecting && (
-        <ConfirmDialog
-          title="Reject request?"
-          message={`The supervision request from ${rejecting.studentName} will be rejected.`}
-          confirmLabel="Reject"
-          loadingLabel="Rejecting…"
-          loading={actionLoading}
-          onConfirm={confirmReject}
-          onCancel={() => setRejecting(null)}
-        />
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={() => !actionLoading && setRejecting(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-semibold text-gray-800">Reject Supervision Request?</h3>
+            <p className="text-xs text-gray-500 mt-1">
+              Declining {rejecting.studentName}'s request will keep their proposal approved so they can request another supervisor.
+            </p>
+
+            <label className="block text-xs font-medium text-gray-700 mt-4 mb-1.5">
+              Feedback for Student (optional)
+            </label>
+            <textarea
+              rows={3}
+              value={rejectFeedback}
+              onChange={(e) => setRejectFeedback(e.target.value)}
+              placeholder="Explain why you cannot supervise (e.g., max student capacity reached)..."
+              className="w-full resize-none rounded-lg border border-gray-200 p-2.5 text-sm text-gray-700 focus:border-red-400 focus:outline-none"
+            />
+
+            <div className="flex justify-end gap-2 mt-5">
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => setRejecting(null)}
+                className="px-4 py-2 text-sm font-medium text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={confirmReject}
+                className="px-4 py-2 text-sm font-medium text-white bg-red-500 hover:bg-red-600 rounded-lg disabled:opacity-50 cursor-pointer"
+              >
+                {actionLoading ? 'Rejecting…' : 'Reject Request'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       <Toast toast={toast} />
-    </>
+    </div>
   )
 }

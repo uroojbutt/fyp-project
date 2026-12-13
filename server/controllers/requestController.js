@@ -2,6 +2,7 @@ const Request = require('../models/Request');
 const Project = require('../models/Project');
 const User = require('../models/User');
 const Feedback = require('../models/Feedback');
+const { hasFreeSlot } = require("../services/slots.service");
 
 // 1. Get available teachers (filtered by the logged-in student's department)
 exports.getAvailableTeachers = async (req, res) => {
@@ -235,7 +236,9 @@ exports.respondToRequest = async (req, res) => {
           message: 'Cannot accept: Another supervisor has already been assigned to this student.',
         });
       }
-
+      if (!(await hasFreeSlot(teacherId))) {
+  return res.status(400).json({ message: "No supervision slots left." });
+}
       request.status = 'accepted';
       await request.save();
 

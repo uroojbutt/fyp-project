@@ -28,6 +28,7 @@ app.use('/api/projects', require('./routes/projectRoutes'));
 app.use('/api/requests', require('./routes/requestRoutes'));
 app.use('/api/files', require('./routes/fileRoutes'));
 app.use('/api/admin', require('./routes/adminRoutes'));
+app.use('/api/ai', require('./routes/aiRoutes'));
 
 // Test Route
 app.get('/', (req, res) => {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import api from '../../api/axios'
 import BaseCard from '../../components/base-card/BaseCard'
+import SupervisorRecommendation from '../../components/supervisor-recommendation/SupervisorRecommendation'
 
 const statusStyles = {
   Pending: 'bg-yellow-100 text-yellow-700',
@@ -22,9 +23,9 @@ function formatDate(value) {
   const day = d.getDate()
   const suffix =
     day % 10 === 1 && day !== 11 ? 'st'
-    : day % 10 === 2 && day !== 12 ? 'nd'
-    : day % 10 === 3 && day !== 13 ? 'rd'
-    : 'th'
+      : day % 10 === 2 && day !== 12 ? 'nd'
+        : day % 10 === 3 && day !== 13 ? 'rd'
+          : 'th'
   const month = d.toLocaleString('en-GB', { month: 'long' })
   return `${day}${suffix} ${month} ${d.getFullYear()}`
 }
@@ -182,7 +183,16 @@ export default function StudentSupervisor() {
             </span>
           </div>
         ) : (
-          <p className="text-sm text-slate-500 text-center py-6">Supervisor not assigned yet.</p>
+          <div className="text-center py-4">
+            <p className="text-sm text-slate-500 mb-4">Supervisor not assigned yet.</p>
+            {project && project.status?.toLowerCase() !== 'rejected' && (
+              <SupervisorRecommendation
+                projectId={project._id}
+                canRequest={canRequest}
+                onRequest={openModal}
+              />
+            )}
+          </div>
         )}
       </BaseCard>
 
@@ -208,9 +218,8 @@ export default function StudentSupervisor() {
               <div>
                 <Label>Status</Label>
                 <span
-                  className={`inline-block text-xs font-semibold px-3 py-1 rounded-full ${
-                    statusStyles[formattedProjectStatus] ?? 'bg-slate-100 text-slate-600'
-                  }`}
+                  className={`inline-block text-xs font-semibold px-3 py-1 rounded-full ${statusStyles[formattedProjectStatus] ?? 'bg-slate-100 text-slate-600'
+                    }`}
                 >
                   {formattedProjectStatus}
                 </span>
@@ -236,11 +245,10 @@ export default function StudentSupervisor() {
 
         {feedbackMsg.text && (
           <div
-            className={`mb-4 rounded-xl px-4 py-3 text-xs font-medium border ${
-              feedbackMsg.type === 'success'
+            className={`mb-4 rounded-xl px-4 py-3 text-xs font-medium border ${feedbackMsg.type === 'success'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                 : 'bg-rose-50 border-rose-200 text-rose-700'
-            }`}
+              }`}
           >
             {feedbackMsg.text}
           </div>

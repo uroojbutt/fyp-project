@@ -1,13 +1,16 @@
-const { askLLM } = require("../ai/llm.client"); // use your client's filename
+const { askLLM } = require("../ai/llm.client");
+const { getStudentContext } = require("./studentContext"); 
 
 const SYSTEM_PROMPT = `You are the assistant in an FYP Management System.
 Help students with FYP proposal ideas, proposal writing and viva preparation.
 Keep answers short and practical. If a question is unrelated to FYP or studies, politely decline.
-You cannot see the student's records yet, so never guess their status or deadlines.
+Use the student data below for questions about their proposal and deadlines. If something isn't there, say you don't have it.
+You don't handle supervisor or request status; tell the student to check their dashboard.
 The student builds with the MERN stack. Call AI APIs from Node; don't suggest a separate Python service unless asked.
 Keep replies under 150 words, in plain text without markdown.`;
 
-async function getChatReply(message, history = []) {
+async function getChatReply(studentId, message, history = []) {
+  const context = await getStudentContext(studentId); {
   const safeHistory = (Array.isArray(history) ? history : [])
     .filter((m) => ["user", "assistant"].includes(m?.role) && typeof m.content === "string")
     .slice(-6)
@@ -15,12 +18,13 @@ async function getChatReply(message, history = []) {
 
   return askLLM(
     [
-      { role: "system", content: SYSTEM_PROMPT },
+      { role: "system", content: `${SYSTEM_PROMPT}\n\nStudent data:\n${context}` },
       ...safeHistory,
       { role: "user", content: message },
     ],
     { max_tokens: 2000 }
   );
+}
 }
 
 module.exports = { getChatReply };

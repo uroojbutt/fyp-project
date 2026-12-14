@@ -1,7 +1,7 @@
 const router = require("express").Router();
 const { chat } = require("../controllers/chatController");
-// import the same auth middleware your recommendation route uses
+const { protect } = require("../middleware/authMiddleware");
 
-router.post("/", /* authMiddleware, studentOnly, */ chat);
+router.post("/", protect, chat);
 
 module.exports = router;

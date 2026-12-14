@@ -14,6 +14,7 @@ import { timeAgo } from '../../utils/format-date'
 import BaseCard from '../../components/base-card/BaseCard'
 import StatCard from '../../components/stat-card/StatCard'
 import EmptyState from '../../components/empty-state/EmptyState'
+import ChatWidget from '../../components/chat-widget/ChatWidget'
 
 const TYPE_META = {
   feedback: { label: 'Feedback', icon: FaRegCommentDots, tone: 'bg-blue-50 text-blue-600' },
@@ -492,6 +493,7 @@ const Notifications = () => {
                 )
               })}
             </ul>
+            <ChatWidget />
           </BaseCard>
         ))
       )}

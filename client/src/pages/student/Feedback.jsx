@@ -12,6 +12,7 @@ import BaseCard from '../../components/base-card/BaseCard'
 import StatCard from '../../components/stat-card/StatCard'
 import EmptyState from '../../components/empty-state/EmptyState'
 import StatusBadge from '../../components/status-badge/StatusBadge'
+import ChatWidget from '../../components/chat-widget/ChatWidget'
 
 const STATUS = {
   approved: { label: 'Approved', tone: 'green', icon: FaRegCheckCircle, iconColor: 'text-green-500' },
@@ -267,6 +268,7 @@ const Feedback = () => {
       ) : items.length === 0 ? (
         <BaseCard title="Feedback">
           <EmptyState icon={<FaRegCommentDots />} message="No feedback received yet" />
+          <ChatWidget />
         </BaseCard>
       ) : (
         items.map((item) => (

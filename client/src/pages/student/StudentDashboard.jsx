@@ -8,7 +8,7 @@ import api from '../../api/axios'
 import StatCard from '../../components/stat-card/StatCard'
 import BaseCard from '../../components/base-card/BaseCard'
 import EmptyState from '../../components/empty-state/EmptyState'
-
+import ChatWidget from '../../components/chat-widget/ChatWidget'
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000
 
 const formatStatusLabel = (status) => {
@@ -363,6 +363,7 @@ export const StudentDashboard = () => {
           )}
         </BaseCard>
       </div>
+      <ChatWidget />
     </>
   )
 }

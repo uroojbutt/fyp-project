@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import api from '../../api/axios'
 import BaseCard from '../../components/base-card/BaseCard'
 import SupervisorRecommendation from '../../components/supervisor-recommendation/SupervisorRecommendation'
+import ChatWidget from '../../components/chat-widget/ChatWidget'
 
 const statusStyles = {
   Pending: 'bg-yellow-100 text-yellow-700',
@@ -236,6 +237,7 @@ export default function StudentSupervisor() {
             </div>
           </>
         )}
+        <ChatWidget />
       </BaseCard>
 
       <BaseCard title="Available Supervisors">

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { FaCheckCircle, FaClock, FaTimesCircle } from 'react-icons/fa'
 import api from '../../api/axios'
 import BaseCard from '../../components/base-card/BaseCard'
+import ChatWidget from '../../components/chat-widget/ChatWidget'
 
 const inputClass =
   'w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm text-slate-700 ' +
@@ -229,6 +230,7 @@ export default function SubmitProposal() {
           </div>
         </BaseCard>
       )}
+      <ChatWidget />
     </div>
   )
 }                                     

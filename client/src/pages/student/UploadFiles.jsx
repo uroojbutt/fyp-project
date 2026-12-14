@@ -12,6 +12,7 @@ import {
 import api from '../../api/axios'
 import BaseCard from '../../components/base-card/BaseCard'
 import EmptyState from '../../components/empty-state/EmptyState'
+import ChatWidget from '../../components/chat-widget/ChatWidget'
 
 const MAX_SIZE_MB = 50
 
@@ -329,6 +330,7 @@ export default function UploadFiles() {
             {loading ? 'Uploading...' : 'Upload Selected Files'}
           </button>
         </div>
+        <ChatWidget />
       </BaseCard>
 
       {/* Student's Own Uploaded Submissions */}
